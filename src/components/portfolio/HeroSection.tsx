@@ -163,15 +163,19 @@ export function HeroSection() {
             </div>
           </div>
 
-          {profile?.avatarUrl && (
-            <div className="shrink-0">
+          <div className="shrink-0">
+            {profile?.avatarUrl ? (
               <img
                 src={profile.avatarUrl}
                 alt={name}
                 className="h-44 w-44 rounded-2xl border border-border object-cover shadow-lg sm:h-56 sm:w-56"
               />
-            </div>
-          )}
+            ) : (
+              <div className="h-44 w-44 rounded-2xl border border-border bg-muted flex items-center justify-center text-sm text-muted-foreground shadow-lg sm:h-56 sm:w-56">
+                {name.charAt(0) || '?'}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>

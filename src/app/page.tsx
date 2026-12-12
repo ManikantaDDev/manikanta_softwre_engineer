@@ -3,6 +3,7 @@ import { Profile } from '@/models/Profile';
 import { Project } from '@/models/Project';
 import { Skill } from '@/models/Skill';
 import { Experience } from '@/models/Experience';
+import { resolveFileUrl } from '@/lib/storage/file-service';
 import { PortfolioView } from '@/components/portfolio/PortfolioView';
 import type {
   ExperienceDTO,
@@ -39,11 +40,40 @@ async function getInitialPortfolio(): Promise<PortfolioPayload> {
       Experience.find().sort({ order: 1, createdAt: -1 }).lean<Record<string, unknown>[]>(),
     ]);
 
+    const profile = profileDoc
+      ? (serializeDoc(profileDoc) as unknown as ProfileDTO)
+      : null;
+
+    if (profile) {
+      profile.avatarUrl = await resolveFileUrl(
+        profile.avatarKey,
+        profile.avatarUrl,
+        'profile-image'
+      );
+      profile.resumeUrl = await resolveFileUrl(
+        profile.resumeKey,
+        profile.resumeUrl,
+        'resume'
+      );
+    }
+
+    const projects = await Promise.all(
+      projectDocs.map(async (d) => {
+        const project = serializeDoc(d) as unknown as ProjectDTO;
+        project.imageUrl = await resolveFileUrl(
+          project.imageKey,
+          project.imageUrl,
+          'portfolio-image'
+        );
+        return project;
+      })
+    );
+
     return {
       dbConfigured: true,
       dbConnected: true,
-      profile: profileDoc ? (serializeDoc(profileDoc) as unknown as ProfileDTO) : null,
-      projects: projectDocs.map((d) => serializeDoc(d) as unknown as ProjectDTO),
+      profile,
+      projects,
       skills: skillDocs.map((d) => serializeDoc(d) as unknown as SkillDTO),
       experiences: experienceDocs.map((d) => serializeDoc(d) as unknown as ExperienceDTO),
     };

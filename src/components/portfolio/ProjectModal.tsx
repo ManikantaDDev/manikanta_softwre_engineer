@@ -26,12 +26,16 @@ export function ProjectModal() {
           <X className="h-4 w-4" />
         </button>
 
-        {activeProject.imageUrl && (
+        {activeProject.imageUrl ? (
           <img
             src={activeProject.imageUrl}
             alt={activeProject.title}
             className="mb-5 h-56 w-full rounded-xl border border-border object-cover"
           />
+        ) : (
+          <div className="mb-5 h-56 w-full rounded-xl border border-border bg-muted flex items-center justify-center text-xs text-muted-foreground">
+            No project image
+          </div>
         )}
 
         <span className="rounded-md bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">

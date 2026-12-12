@@ -72,6 +72,14 @@ export async function PUT(request: NextRequest) {
     delete updateData.avatarUrl;
     delete updateData.resumeUrl;
 
+    if (parsed.data.avatarKey) {
+      updateData.avatarUrl = '';
+    }
+
+    if (parsed.data.resumeKey) {
+      updateData.resumeUrl = '';
+    }
+
     const updated = existing
       ? await Profile.findByIdAndUpdate(existing._id, { $set: updateData }, { new: true }).lean<Record<string, unknown>>()
       : (await Profile.create(updateData)).toObject();

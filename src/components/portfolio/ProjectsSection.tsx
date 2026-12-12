@@ -96,13 +96,17 @@ export function ProjectsSection() {
                 className="group flex cursor-pointer flex-col justify-between rounded-xl border border-border bg-card p-5 transition-all hover:border-accent/60 hover:shadow-md"
               >
                 <div>
-                  {project.imageUrl && (
+                  {project.imageUrl ? (
                     <div className="mb-4 overflow-hidden rounded-lg border border-border/60 bg-muted">
                       <img
                         src={project.imageUrl}
                         alt={project.title}
                         className="h-40 w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
+                    </div>
+                  ) : (
+                    <div className="mb-4 overflow-hidden rounded-lg border border-border/60 bg-muted h-40 flex items-center justify-center text-xs text-muted-foreground">
+                      No project image
                     </div>
                   )}
 

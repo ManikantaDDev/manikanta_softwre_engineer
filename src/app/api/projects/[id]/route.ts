@@ -66,11 +66,15 @@ export async function PATCH(
       await assertCurrentFileAsset(parsed.data.imageKey, 'portfolio-image');
     }
 
-    const updateData = { ...parsed.data };
+    const updateData = { ...parsed.data } as Record<string, unknown>;
     delete updateData.imageUrl;
 
+    if (parsed.data.imageKey) {
+      updateData.imageUrl = '';
+    }
+
     if (updateData.slug) {
-      updateData.slug = slugify(updateData.slug);
+      updateData.slug = slugify(updateData.slug as string);
     }
 
     const updated = await Project.findByIdAndUpdate(params.id, updateData, {
