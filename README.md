@@ -59,3 +59,34 @@ Open `http://localhost:3000` for the portfolio and `http://localhost:3000/admin`
 - `POST /api/contact` — Public contact form submission
 - `GET /api/messages` & `PATCH / DELETE /api/messages/[id]` — Admin inbox
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`
+
+## File Management (Tigris Object Storage)
+
+Files (avatars, resumes, project images, documents) are stored in a private Tigris bucket. Metadata is tracked in MongoDB via the `FileAsset` model under `src/models/FileAsset.ts`. Signed URLs are short-lived (600 seconds) and are never persisted.
+
+### Configure Tigris
+
+Copy `.env.example` to `.env.local` and fill in the Tigris variables:
+
+```env
+TIGRIS_BUCKET_NAME=your_bucket_name
+AWS_REGION=auto
+AWS_ENDPOINT_URL_S3=https://t3.storage.dev
+AWS_ACCESS_KEY_ID=your_access_key_id
+AWS_SECRET_ACCESS_KEY=your_secret_access_key
+```
+
+### File API Endpoints
+
+- `POST /api/admin/files` — Authenticated multipart upload (`file`, `category`, `ownerType`, `ownerId`). Validates file signatures, enforces size limits, and auto-replaces the current file for `resume`, `profile-image`, and `portfolio-image`.
+- `GET /api/admin/files` — Authenticated file metadata list with fresh signed URLs. Supports `category`, `ownerType`, `ownerId`, and `current` query filters.
+- `DELETE /api/admin/files/[id]` — Authenticated deletion by `FileAsset` `_id` with optional `ownerType`/`ownerId` ownership checks. Clears the related Profile/Project key reference when the deleted file was current.
+- `GET /api/files/[key]` — Public redirect to a fresh signed URL for current images/resumes. Documents require admin authentication. Rate-limited per IP.
+
+### Admin Dashboard Usage
+
+Sign in to `/admin`. In the Profile tab, upload a profile image (JPEG/PNG/WebP/AVIF, ≤5 MB) or resume (PDF, ≤10 MB). In the Projects tab, upload a cover image per project. Previews update immediately after upload; Delete buttons remove the file and clear the stored key.
+
+### Public Delivery
+
+The public portfolio resolves `avatarKey`, `resumeKey`, and `project.imageKey` through `GET /api/profile`, `GET /api/projects`, and `GET /api/projects/[id]`, which return fresh signed URLs in `avatarUrl`, `resumeUrl`, and `imageUrl`. Direct public access uses `/api/files/[key]?download=true` for resume downloads.
