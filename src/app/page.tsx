@@ -36,7 +36,7 @@ async function getInitialPortfolio(): Promise<PortfolioPayload> {
       Project.find({ published: true })
         .sort({ featured: -1, order: 1, createdAt: -1 })
         .lean<Record<string, unknown>[]>(),
-      Skill.find().sort({ order: 1, proficiency: -1 }).lean<Record<string, unknown>[]>(),
+      Skill.find().sort({ order: 1 }).lean<Record<string, unknown>[]>(),
       Experience.find().sort({ order: 1, createdAt: -1 }).lean<Record<string, unknown>[]>(),
     ]);
 

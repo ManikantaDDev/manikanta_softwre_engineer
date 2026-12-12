@@ -13,7 +13,7 @@ export async function GET() {
   try {
     await connectDB();
     const docs = await Skill.find()
-      .sort({ order: 1, proficiency: -1 })
+      .sort({ order: 1 })
       .lean<Record<string, unknown>[]>();
 
     return NextResponse.json({

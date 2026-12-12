@@ -8,13 +8,21 @@ import { skillSchema } from '@/lib/validations/portfolio';
 import { formatZodError } from '@/lib/utils';
 import type { SkillCategory } from '@/types/portfolio';
 
-const CATEGORIES: SkillCategory[] = ['Frontend', 'Backend', 'Database', 'DevOps', 'Tools', 'Other'];
+const CATEGORIES: SkillCategory[] = [
+  'Languages',
+  'Frontend',
+  'Backend',
+  'Database',
+  'DevOps',
+  'Tools',
+  'Other',
+];
 
 export function SkillsManager() {
   const { skills, isSaving, createSkill, deleteSkill } = useAdminStore();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<SkillCategory>('Frontend');
-  const [proficiency, setProficiency] = useState(85);
+  const [usedIn, setUsedIn] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   async function handleSubmit(e: React.FormEvent) {
@@ -23,7 +31,7 @@ export function SkillsManager() {
     const parsed = skillSchema.safeParse({
       name,
       category,
-      proficiency: Number(proficiency),
+      usedIn,
       order: skills.length + 1,
     });
     if (!parsed.success) {
@@ -35,7 +43,7 @@ export function SkillsManager() {
     const res = await createSkill(parsed.data);
     if (res.ok) {
       setName('');
-      setProficiency(85);
+      setUsedIn('');
     } else if (res.fieldErrors) {
       setErrors(res.fieldErrors);
     }
@@ -78,16 +86,16 @@ export function SkillsManager() {
 
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">
-              Proficiency ({proficiency}%)
+              Used in (project / role)
             </label>
             <input
-              type="range"
-              min={1}
-              max={100}
-              value={proficiency}
-              onChange={(e) => setProficiency(Number(e.target.value))}
-              className="mt-2 w-full accent-accent"
+              type="text"
+              value={usedIn}
+              onChange={(e) => setUsedIn(e.target.value)}
+              placeholder="e.g. Vishnu Sai Finance Corporation – Fintech Platform"
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
             />
+            {errors.usedIn && <p className="mt-1 text-xs text-red-400">{errors.usedIn}</p>}
           </div>
         </div>
 
@@ -110,7 +118,8 @@ export function SkillsManager() {
             <div>
               <p className="font-medium text-foreground">{skill.name}</p>
               <p className="text-xs text-muted-foreground">
-                {skill.category} · {skill.proficiency}%
+                {skill.category}
+                {skill.usedIn ? ` · Used in: ${skill.usedIn}` : ''}
               </p>
             </div>
             <button

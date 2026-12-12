@@ -5,11 +5,13 @@ const SkillSchema = new Schema(
     name: { type: String, required: true, trim: true },
     category: {
       type: String,
-      enum: ['Frontend', 'Backend', 'Database', 'DevOps', 'Tools', 'Other'],
+      enum: ['Languages', 'Frontend', 'Backend', 'Database', 'DevOps', 'Tools', 'Other'],
       default: 'Frontend',
       index: true,
     },
-    proficiency: { type: Number, min: 1, max: 100, default: 80 },
+    // Where this skill was used in practice (project / role), e.g.
+    // "Vishnu Sai Finance Corporation – Fintech Platform".
+    usedIn: { type: String, default: '', trim: true },
     order: { type: Number, default: 0 },
   },
   { timestamps: true }

@@ -60,13 +60,21 @@ export interface ProjectDTO {
   updatedAt?: string;
 }
 
-export type SkillCategory = 'Frontend' | 'Backend' | 'Database' | 'DevOps' | 'Tools' | 'Other';
+export type SkillCategory =
+  | 'Languages'
+  | 'Frontend'
+  | 'Backend'
+  | 'Database'
+  | 'DevOps'
+  | 'Tools'
+  | 'Other';
 
 export interface SkillDTO {
   id: string;
   name: string;
   category: SkillCategory;
-  proficiency: number;
+  /** Project/role where this skill was used, e.g. "Vishnu Sai Finance Corporation – Fintech Platform". */
+  usedIn?: string;
   order: number;
 }
 

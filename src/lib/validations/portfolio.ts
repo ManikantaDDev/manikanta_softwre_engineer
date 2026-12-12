@@ -71,6 +71,7 @@ export const projectSchema = z.object({
 export const projectUpdateSchema = projectSchema.partial();
 
 export const skillCategoryEnum = z.enum([
+  'Languages',
   'Frontend',
   'Backend',
   'Database',
@@ -82,7 +83,7 @@ export const skillCategoryEnum = z.enum([
 export const skillSchema = z.object({
   name: z.string().trim().min(1, 'Skill name is required').max(60),
   category: skillCategoryEnum.default('Frontend'),
-  proficiency: z.coerce.number().int().min(1).max(100).default(80),
+  usedIn: z.string().trim().max(200).optional().default(''),
   order: z.coerce.number().int().min(0).max(999).default(0),
 });
 

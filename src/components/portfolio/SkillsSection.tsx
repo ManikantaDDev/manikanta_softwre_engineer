@@ -9,7 +9,8 @@ export function SkillsSection() {
 
   const grouped = useMemo(() => {
     const groups: Record<string, SkillDTO[]> = {};
-    for (const skill of skills) {
+    const sorted = [...skills].sort((a, b) => a.order - b.order);
+    for (const skill of sorted) {
       if (!groups[skill.category]) {
         groups[skill.category] = [];
       }
@@ -26,7 +27,7 @@ export function SkillsSection() {
             Skills &amp; Stack
           </h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            Core technologies and proficiency levels.
+            Core technologies, and where each one has been used in practice.
           </p>
         </div>
 
@@ -46,24 +47,20 @@ export function SkillsSection() {
                 <h3 className="text-sm font-semibold uppercase tracking-wider text-accent">
                   {category}
                 </h3>
-                <div className="mt-4 space-y-4">
+                <ul className="mt-4 space-y-3">
                   {items.map((skill) => (
-                    <div key={skill.id}>
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="font-medium text-foreground">{skill.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          {skill.proficiency}%
+                    <li key={skill.id}>
+                      <span className="text-sm font-medium text-foreground">
+                        {skill.name}
+                      </span>
+                      {skill.usedIn && (
+                        <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                          Used in: {skill.usedIn}
                         </span>
-                      </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-accent transition-all duration-500"
-                          style={{ width: `${skill.proficiency}%` }}
-                        />
-                      </div>
-                    </div>
+                      )}
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             ))}
           </div>
