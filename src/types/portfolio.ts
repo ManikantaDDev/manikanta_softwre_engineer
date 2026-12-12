@@ -1,0 +1,83 @@
+export interface SocialLinks {
+  github?: string;
+  linkedin?: string;
+  twitter?: string;
+  website?: string;
+}
+
+export interface ProfileDTO {
+  id: string;
+  name: string;
+  headline: string;
+  bio: string;
+  email: string;
+  location: string;
+  availabilityStatus: string;
+  avatarUrl?: string;
+  resumeUrl?: string;
+  socialLinks: SocialLinks;
+  updatedAt?: string;
+}
+
+export interface ProjectDTO {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string;
+  description: string;
+  techStack: string[];
+  category: string;
+  liveUrl?: string;
+  repoUrl?: string;
+  imageUrl?: string;
+  featured: boolean;
+  published: boolean;
+  order: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type SkillCategory = 'Frontend' | 'Backend' | 'Database' | 'DevOps' | 'Tools' | 'Other';
+
+export interface SkillDTO {
+  id: string;
+  name: string;
+  category: SkillCategory;
+  proficiency: number;
+  order: number;
+}
+
+export type ExperienceType = 'work' | 'education';
+
+export interface ExperienceDTO {
+  id: string;
+  role: string;
+  company: string;
+  location?: string;
+  startDate: string;
+  endDate?: string;
+  current: boolean;
+  description: string;
+  highlights: string[];
+  type: ExperienceType;
+  order: number;
+}
+
+export interface MessageDTO {
+  id: string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface PortfolioPayload {
+  dbConfigured: boolean;
+  dbConnected: boolean;
+  profile: ProfileDTO | null;
+  projects: ProjectDTO[];
+  skills: SkillDTO[];
+  experiences: ExperienceDTO[];
+}
