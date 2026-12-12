@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { toast } from 'react-toastify';
 import type {
   ExperienceDTO,
   MessageDTO,
@@ -15,26 +16,18 @@ import type {
 
 export type AdminTab = 'profile' | 'projects' | 'skills' | 'experience' | 'messages';
 
-interface ToastState {
-  type: 'success' | 'error';
-  message: string;
-}
-
 interface AdminState {
   isAuthenticated: boolean;
   checkingAuth: boolean;
   activeTab: AdminTab;
   isLoadingData: boolean;
   isSaving: boolean;
-  toast: ToastState | null;
   profile: ProfileDTO | null;
   projects: ProjectDTO[];
   skills: SkillDTO[];
   experiences: ExperienceDTO[];
   messages: MessageDTO[];
   setActiveTab: (tab: AdminTab) => void;
-  clearToast: () => void;
-  showToast: (type: 'success' | 'error', message: string) => void;
   checkSession: () => Promise<void>;
   login: (password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
@@ -45,8 +38,8 @@ interface AdminState {
     category: string,
     ownerType: string,
     ownerId: string
-  ) => Promise<{ ok: boolean; fieldErrors?: Record<string, string> }>;
-  deleteFile: (assetId: string) => Promise<void>;
+  ) => Promise<{ ok: boolean; file?: { id?: string; key?: string }; fieldErrors?: Record<string, string> }>;
+  deleteFile: ({ id, key }: { id?: string; key?: string }) => Promise<void>;
   createProject: (input: ProjectInput) => Promise<{ ok: boolean; fieldErrors?: Record<string, string> }>;
   updateProject: (id: string, input: Partial<ProjectInput>) => Promise<{ ok: boolean; fieldErrors?: Record<string, string> }>;
   deleteProject: (id: string) => Promise<void>;
@@ -66,7 +59,6 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   activeTab: 'profile',
   isLoadingData: false,
   isSaving: false,
-  toast: null,
   profile: null,
   projects: [],
   skills: [],
@@ -74,15 +66,6 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   messages: [],
 
   setActiveTab: (activeTab) => set({ activeTab }),
-  clearToast: () => set({ toast: null }),
-  showToast: (type, message) => {
-    set({ toast: { type, message } });
-    setTimeout(() => {
-      if (get().toast?.message === message) {
-        set({ toast: null });
-      }
-    }, 4000);
-  },
 
   checkSession: async () => {
     set({ checkingAuth: true });
@@ -161,7 +144,7 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       });
     } catch {
       set({ isLoadingData: false });
-      get().showToast('error', 'Failed to load admin data. Check your MongoDB connection.');
+      toast.error('Failed to load admin data. Check your MongoDB connection.');
     }
   },
 
@@ -176,15 +159,15 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const data = await res.json();
       set({ isSaving: false });
       if (!res.ok) {
-        get().showToast('error', data.error || 'Failed to save profile');
+        toast.error(data.error || 'Failed to save profile');
         return { ok: false, fieldErrors: data.fieldErrors };
       }
       set({ profile: data.profile });
-      get().showToast('success', 'Profile saved successfully');
+      toast.success('Profile saved successfully');
       return { ok: true };
     } catch {
       set({ isSaving: false });
-      get().showToast('error', 'Network error while saving profile');
+      toast.error('Network error while saving profile');
       return { ok: false };
     }
   },
@@ -202,35 +185,51 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const data = await res.json();
       set({ isSaving: false });
 
+      console.log('[useAdminStore uploadFile] response:', { ok: res.ok, data, uploaded: data.file });
+
       if (!res.ok) {
-        get().showToast('error', data.error || 'Failed to upload file');
+        toast.error( data.error || 'Failed to upload file');
         return { ok: false, fieldErrors: data.fieldErrors };
       }
 
-      const uploaded = (data.file ?? {}) as { id?: string };
+      const uploaded = (data.file ?? {}) as { id?: string; key?: string };
 
       if (ownerType === 'profile' && ownerId === 'profile') {
         const profile = get().profile;
         if (profile) {
           if (category === 'profile-image') {
-            set({ profile: { ...profile, avatarKey: uploaded.id ?? '' } });
+            set({
+              profile: {
+                ...profile,
+                avatarKey: uploaded.key ?? '',
+                avatarId: uploaded.id ?? '',
+              },
+            });
           } else if (category === 'resume') {
-            set({ profile: { ...profile, resumeKey: uploaded.id ?? '' } });
+            set({
+              profile: {
+                ...profile,
+                resumeKey: uploaded.key ?? '',
+                resumeId: uploaded.id ?? '',
+              },
+            });
           }
         }
       } else if (ownerType === 'project' && category === 'portfolio-image') {
         set((state) => ({
           projects: state.projects.map((p) =>
-            p.id === ownerId ? { ...p, imageKey: uploaded.id ?? '' } : p
+            p.id === ownerId
+              ? { ...p, imageKey: uploaded.key ?? '', imageId: uploaded.id ?? '' }
+              : p
           ),
         }));
       }
 
-      get().showToast('success', 'File uploaded');
-      return { ok: true };
+      toast.success( 'File uploaded');
+      return { ok: true, file: uploaded };
     } catch {
       set({ isSaving: false });
-      get().showToast('error', 'Network error while uploading file');
+      toast.error( 'Network error while uploading file');
       return { ok: false };
     }
   },
@@ -246,15 +245,15 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const data = await res.json();
       set({ isSaving: false });
       if (!res.ok) {
-        get().showToast('error', data.error || 'Failed to create project');
+        toast.error( data.error || 'Failed to create project');
         return { ok: false, fieldErrors: data.fieldErrors };
       }
       set((state) => ({ projects: [data.project, ...state.projects] }));
-      get().showToast('success', 'Project created');
+      toast.success( 'Project created');
       return { ok: true };
     } catch {
       set({ isSaving: false });
-      get().showToast('error', 'Network error while creating project');
+      toast.error( 'Network error while creating project');
       return { ok: false };
     }
   },
@@ -270,17 +269,17 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const data = await res.json();
       set({ isSaving: false });
       if (!res.ok) {
-        get().showToast('error', data.error || 'Failed to update project');
+        toast.error( data.error || 'Failed to update project');
         return { ok: false, fieldErrors: data.fieldErrors };
       }
       set((state) => ({
         projects: state.projects.map((p) => (p.id === id ? data.project : p)),
       }));
-      get().showToast('success', 'Project updated');
+      toast.success( 'Project updated');
       return { ok: true };
     } catch {
       set({ isSaving: false });
-      get().showToast('error', 'Network error while updating project');
+      toast.error( 'Network error while updating project');
       return { ok: false };
     }
   },
@@ -290,20 +289,23 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const res = await fetch(`/api/projects/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error();
       set((state) => ({ projects: state.projects.filter((p) => p.id !== id) }));
-      get().showToast('success', 'Project deleted');
+      toast.success( 'Project deleted');
     } catch {
-      get().showToast('error', 'Failed to delete project');
+      toast.error( 'Failed to delete project');
     }
   },
 
-  deleteFile: async (assetId) => {
+  deleteFile: async ({ id, key }: { id?: string; key?: string }) => {
+    const url = id ? `/api/admin/files/${id}` : `/api/admin/files/by-key?key=${encodeURIComponent(key ?? '')}`;
+    console.log('[useAdminStore deleteFile] deleting:', { id, key, url });
     try {
-      const res = await fetch(`/api/admin/files/${assetId}`, { method: 'DELETE' });
+      const res = await fetch(url, { method: 'DELETE' });
+      console.log('[useAdminStore deleteFile] response status:', res.status);
       if (!res.ok) throw new Error();
       await get().fetchAllAdminData();
-      get().showToast('success', 'File deleted');
+      toast.success( 'File deleted');
     } catch {
-      get().showToast('error', 'Failed to delete file');
+      toast.error( 'Failed to delete file');
     }
   },
 
@@ -318,15 +320,15 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const data = await res.json();
       set({ isSaving: false });
       if (!res.ok) {
-        get().showToast('error', data.error || 'Failed to add skill');
+        toast.error( data.error || 'Failed to add skill');
         return { ok: false, fieldErrors: data.fieldErrors };
       }
       set((state) => ({ skills: [...state.skills, data.skill] }));
-      get().showToast('success', 'Skill added');
+      toast.success( 'Skill added');
       return { ok: true };
     } catch {
       set({ isSaving: false });
-      get().showToast('error', 'Network error while adding skill');
+      toast.error( 'Network error while adding skill');
       return { ok: false };
     }
   },
@@ -340,16 +342,16 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       });
       const data = await res.json();
       if (!res.ok) {
-        get().showToast('error', data.error || 'Failed to update skill');
+        toast.error( data.error || 'Failed to update skill');
         return { ok: false };
       }
       set((state) => ({
         skills: state.skills.map((s) => (s.id === id ? data.skill : s)),
       }));
-      get().showToast('success', 'Skill updated');
+      toast.success( 'Skill updated');
       return { ok: true };
     } catch {
-      get().showToast('error', 'Failed to update skill');
+      toast.error( 'Failed to update skill');
       return { ok: false };
     }
   },
@@ -359,9 +361,9 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const res = await fetch(`/api/skills/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error();
       set((state) => ({ skills: state.skills.filter((s) => s.id !== id) }));
-      get().showToast('success', 'Skill deleted');
+      toast.success( 'Skill deleted');
     } catch {
-      get().showToast('error', 'Failed to delete skill');
+      toast.error( 'Failed to delete skill');
     }
   },
 
@@ -376,15 +378,15 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const data = await res.json();
       set({ isSaving: false });
       if (!res.ok) {
-        get().showToast('error', data.error || 'Failed to add experience');
+        toast.error( data.error || 'Failed to add experience');
         return { ok: false, fieldErrors: data.fieldErrors };
       }
       set((state) => ({ experiences: [data.experience, ...state.experiences] }));
-      get().showToast('success', 'Experience added');
+      toast.success( 'Experience added');
       return { ok: true };
     } catch {
       set({ isSaving: false });
-      get().showToast('error', 'Network error while adding experience');
+      toast.error( 'Network error while adding experience');
       return { ok: false };
     }
   },
@@ -400,17 +402,17 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const data = await res.json();
       set({ isSaving: false });
       if (!res.ok) {
-        get().showToast('error', data.error || 'Failed to update experience');
+        toast.error( data.error || 'Failed to update experience');
         return { ok: false, fieldErrors: data.fieldErrors };
       }
       set((state) => ({
         experiences: state.experiences.map((e) => (e.id === id ? data.experience : e)),
       }));
-      get().showToast('success', 'Experience updated');
+      toast.success( 'Experience updated');
       return { ok: true };
     } catch {
       set({ isSaving: false });
-      get().showToast('error', 'Network error while updating experience');
+      toast.error( 'Network error while updating experience');
       return { ok: false };
     }
   },
@@ -420,9 +422,9 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const res = await fetch(`/api/experience/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error();
       set((state) => ({ experiences: state.experiences.filter((e) => e.id !== id) }));
-      get().showToast('success', 'Experience deleted');
+      toast.success( 'Experience deleted');
     } catch {
-      get().showToast('error', 'Failed to delete experience');
+      toast.error( 'Failed to delete experience');
     }
   },
 
@@ -439,7 +441,7 @@ export const useAdminStore = create<AdminState>((set, get) => ({
         messages: state.messages.map((m) => (m.id === id ? data.message : m)),
       }));
     } catch {
-      get().showToast('error', 'Failed to update message status');
+      toast.error( 'Failed to update message status');
     }
   },
 
@@ -448,9 +450,9 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       const res = await fetch(`/api/messages/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error();
       set((state) => ({ messages: state.messages.filter((m) => m.id !== id) }));
-      get().showToast('success', 'Message deleted');
+      toast.success( 'Message deleted');
     } catch {
-      get().showToast('error', 'Failed to delete message');
+      toast.error( 'Failed to delete message');
     }
   },
 }));

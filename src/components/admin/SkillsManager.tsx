@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { useAdminStore } from '@/store/useAdminStore';
 import { skillSchema } from '@/lib/validations/portfolio';
 import { formatZodError } from '@/lib/utils';
@@ -27,6 +28,7 @@ export function SkillsManager() {
     });
     if (!parsed.success) {
       setErrors(formatZodError(parsed.error));
+      toast.error('Skill validation failed. Please check the highlighted fields.');
       return;
     }
 

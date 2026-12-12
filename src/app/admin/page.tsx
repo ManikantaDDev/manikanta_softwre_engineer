@@ -39,7 +39,6 @@ export default function AdminPage() {
     activeTab,
     isLoadingData,
     isSaving,
-    toast,
     messages,
     setActiveTab,
     checkSession,
@@ -138,19 +137,6 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
-      {toast && (
-        <div
-          className={cn(
-            "fixed bottom-5 right-5 z-50 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg",
-            toast.type === "success"
-              ? "border-emerald-500/40 bg-emerald-950/90 text-emerald-200"
-              : "border-red-500/40 bg-red-950/90 text-red-200",
-          )}
-        >
-          {toast.message}
-        </div>
-      )}
-
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <div className="flex items-center gap-4">

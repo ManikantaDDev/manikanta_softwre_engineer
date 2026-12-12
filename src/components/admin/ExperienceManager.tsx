@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Edit2, Plus, Trash2, X } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { useAdminStore } from '@/store/useAdminStore';
 import { experienceSchema } from '@/lib/validations/portfolio';
 import { formatZodError } from '@/lib/utils';
@@ -76,6 +77,7 @@ export function ExperienceManager() {
     const parsed = experienceSchema.safeParse(payload);
     if (!parsed.success) {
       setErrors(formatZodError(parsed.error));
+      toast.error('Experience validation failed. Please check the highlighted fields.');
       return;
     }
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Edit2, Plus, Trash2, X } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { useAdminStore } from '@/store/useAdminStore';
 import { projectSchema } from '@/lib/validations/portfolio';
 import { formatZodError } from '@/lib/utils';
@@ -86,6 +87,7 @@ export function ProjectsManager() {
     const parsed = projectSchema.safeParse(payload);
     if (!parsed.success) {
       setErrors(formatZodError(parsed.error));
+      toast.error('Project validation failed. Please check the highlighted fields.');
       return;
     }
 
@@ -109,8 +111,10 @@ export function ProjectsManager() {
     await uploadFile(file, 'portfolio-image', 'project', projectId);
   }
 
-  async function handleDeleteProjectImage(assetId: string) {
-    await deleteFile(assetId);
+  async function handleDeleteProjectImage(project: ProjectDTO) {
+    console.log('[ProjectsManager] handleDeleteProjectImage imageId:', project.imageId, 'imageKey:', project.imageKey);
+    if (!project.imageId && !project.imageKey) return;
+    await deleteFile({ id: project.imageId ?? undefined, key: project.imageKey ?? undefined });
   }
 
   return (
@@ -338,7 +342,7 @@ export function ProjectsManager() {
                   />
                   <button
                     type="button"
-                    onClick={() => project.imageKey && handleDeleteProjectImage(project.imageKey)}
+                    onClick={() => handleDeleteProjectImage(project)}
                     disabled={isSaving}
                     className="rounded-lg border border-red-500/30 px-3 py-1 text-xs font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
                   >

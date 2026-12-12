@@ -108,11 +108,28 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const parsed = fileUploadFieldsSchema.safeParse({
-    category: formData.get("category"),
-    ownerType: formData.get("ownerType"),
-    ownerId: formData.get("ownerId"),
+  const rawCategory = formData.get("category");
+  const rawOwnerType = formData.get("ownerType");
+  const rawOwnerId = formData.get("ownerId");
+  const rawFile = formData.get("file");
+  const rawFileObj = rawFile instanceof File ? rawFile : undefined;
+
+  console.log('[api/admin/files POST] raw form fields:', {
+    category: rawCategory,
+    ownerType: rawOwnerType,
+    ownerId: rawOwnerId,
+    hasFile: formData.has("file"),
+    fileName: rawFileObj?.name,
+    fileSize: rawFileObj?.size,
   });
+
+  const parsed = fileUploadFieldsSchema.safeParse({
+    category: rawCategory,
+    ownerType: rawOwnerType,
+    ownerId: rawOwnerId,
+  });
+
+  console.log('[api/admin/files POST] parsed category:', parsed.data?.category);
 
   if (!parsed.success) {
     return NextResponse.json(

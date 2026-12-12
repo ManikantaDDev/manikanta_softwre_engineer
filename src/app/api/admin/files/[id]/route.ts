@@ -6,6 +6,7 @@ import {
   FileValidationError,
   deleteFile,
   getFileAssetById,
+  getFileAssetByKey,
 } from "@/lib/storage/file-service";
 import { Profile } from "@/models/Profile";
 import { Project } from "@/models/Project";
@@ -67,9 +68,24 @@ export async function DELETE(
 
   const ownerType = request.nextUrl.searchParams.get("ownerType") || undefined;
   const ownerId = request.nextUrl.searchParams.get("ownerId") || undefined;
+  const key = request.nextUrl.searchParams.get("key") || undefined;
+
+  const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
+
+  console.log('[api/admin/files/[id] DELETE] params.id:', params.id, 'key:', key, 'ownerType:', ownerType, 'ownerId:', ownerId);
 
   try {
-    const asset = await getFileAssetById(params.id);
+    let asset;
+
+    if (key) {
+      asset = await getFileAssetByKey(key);
+    } else if (OBJECT_ID_PATTERN.test(params.id)) {
+      asset = await getFileAssetById(params.id);
+    } else {
+      throw new FileNotFoundError("File not found");
+    }
+
+    console.log('[api/admin/files/[id] DELETE] found asset:', asset ? { id: asset.id, key: asset.key, category: asset.category, ownerType: asset.ownerType, ownerId: asset.ownerId, isCurrent: asset.isCurrent } : null);
 
     if (ownerType && asset.ownerType !== ownerType) {
       throw new FileValidationError("File does not belong to the specified owner");
@@ -94,8 +110,10 @@ export async function DELETE(
       );
     }
 
-    return NextResponse.json({ deleted: true, id: params.id });
+    console.log('[api/admin/files/[id] DELETE] deleted asset id:', asset.id);
+    return NextResponse.json({ deleted: true, id: asset.id });
   } catch (error) {
+    console.log('[api/admin/files/[id] DELETE] error:', error instanceof Error ? error.message : error);
     return errorResponse(error);
   }
 }

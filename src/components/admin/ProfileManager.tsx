@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Save, Trash2 } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { useAdminStore } from '@/store/useAdminStore';
 import { profileSchema } from '@/lib/validations/portfolio';
 import { formatZodError } from '@/lib/utils';
@@ -17,6 +18,10 @@ export function ProfileManager() {
     email: '',
     location: '',
     availabilityStatus: 'Available for opportunities',
+    avatarKey: '',
+    resumeKey: '',
+    avatarId: '',
+    resumeId: '',
     github: '',
     linkedin: '',
     twitter: '',
@@ -32,6 +37,10 @@ export function ProfileManager() {
         email: profile.email || '',
         location: profile.location || '',
         availabilityStatus: profile.availabilityStatus || 'Available for opportunities',
+        avatarKey: profile.avatarKey || '',
+        resumeKey: profile.resumeKey || '',
+        avatarId: profile.avatarId || '',
+        resumeId: profile.resumeId || '',
         github: profile.socialLinks?.github || '',
         linkedin: profile.socialLinks?.linkedin || '',
         twitter: profile.socialLinks?.twitter || '',
@@ -44,6 +53,11 @@ export function ProfileManager() {
     const file = e.target.files?.[0];
     if (!file) return;
     const res = await uploadFile(file, 'profile-image', 'profile', 'profile');
+    const avatarKey = res.file?.key;
+    const avatarId = res.file?.id;
+    if (res.ok && avatarKey && avatarId) {
+      setForm((prev) => ({ ...prev, avatarKey, avatarId }));
+    }
     if (!res.ok && res.fieldErrors) {
       setErrors(res.fieldErrors);
     }
@@ -53,19 +67,26 @@ export function ProfileManager() {
     const file = e.target.files?.[0];
     if (!file) return;
     const res = await uploadFile(file, 'resume', 'profile', 'profile');
+    const resumeKey = res.file?.key;
+    const resumeId = res.file?.id;
+    if (res.ok && resumeKey && resumeId) {
+      setForm((prev) => ({ ...prev, resumeKey, resumeId }));
+    }
     if (!res.ok && res.fieldErrors) {
       setErrors(res.fieldErrors);
     }
   }
 
   async function handleDeleteAvatar() {
-    if (!profile?.avatarKey) return;
-    await deleteFile(profile.avatarKey);
+    console.log('[ProfileManager] handleDeleteAvatar avatarId:', profile?.avatarId, 'avatarKey:', profile?.avatarKey);
+    if (!profile?.avatarId && !profile?.avatarKey) return;
+    await deleteFile({ id: profile.avatarId ?? undefined, key: profile.avatarKey ?? undefined });
   }
 
   async function handleDeleteResume() {
-    if (!profile?.resumeKey) return;
-    await deleteFile(profile.resumeKey);
+    console.log('[ProfileManager] handleDeleteResume resumeId:', profile?.resumeId, 'resumeKey:', profile?.resumeKey);
+    if (!profile?.resumeId && !profile?.resumeKey) return;
+    await deleteFile({ id: profile.resumeId ?? undefined, key: profile.resumeKey ?? undefined });
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -79,6 +100,8 @@ export function ProfileManager() {
       email: form.email,
       location: form.location,
       availabilityStatus: form.availabilityStatus,
+      avatarKey: form.avatarKey,
+      resumeKey: form.resumeKey,
       socialLinks: {
         github: form.github,
         linkedin: form.linkedin,
@@ -87,13 +110,23 @@ export function ProfileManager() {
       },
     };
 
+    console.log('[ProfileManager] submit payload:', {
+      name: payload.name,
+      avatarKey: payload.avatarKey,
+      resumeKey: payload.resumeKey,
+      socialLinks: payload.socialLinks,
+    });
+
     const parsed = profileSchema.safeParse(payload);
     if (!parsed.success) {
       setErrors(formatZodError(parsed.error));
+      toast.error('Profile validation failed. Please check the highlighted fields.');
       return;
     }
 
+    console.log('[ProfileManager] calling saveProfile with:', parsed.data);
     const res = await saveProfile(parsed.data);
+    console.log('[ProfileManager] saveProfile response:', { ok: res.ok, fieldErrors: res.fieldErrors });
     if (!res.ok && res.fieldErrors) {
       setErrors(res.fieldErrors);
     }

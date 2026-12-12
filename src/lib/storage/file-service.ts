@@ -109,7 +109,11 @@ function serializeFile(asset: FileAssetRecord) {
 }
 
 async function validateFile(file: File, category: FileAssetCategory) {
+  console.log('[file-service validateFile] category:', category, 'file.size:', file.size, 'file.name:', file.name, 'file.type:', file.type);
+
   const maxSize = CATEGORY_MAX_SIZE[category];
+
+  console.log('[file-service validateFile] resolved maxSize:', maxSize, 'maxSizeMB:', maxSize ? Math.round(maxSize / (1024 * 1024)) : 'undefined');
 
   if (!maxSize) {
     throw new FileValidationError("Unsupported file category");
@@ -126,6 +130,8 @@ async function validateFile(file: File, category: FileAssetCategory) {
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  console.log('[file-service validateFile] buffer.length:', buffer.length);
 
   if (buffer.length === 0) {
     throw new FileValidationError("File is empty");
@@ -144,6 +150,8 @@ async function validateFile(file: File, category: FileAssetCategory) {
   } catch {
     throw new FileValidationError("Unable to detect file type");
   }
+
+  console.log('[file-service validateFile] detectedType:', detectedType);
 
   if (!detectedType) {
     throw new FileValidationError("Unable to detect file type");
@@ -245,6 +253,7 @@ export async function uploadFile(
   ownerType: FileAssetOwnerType,
   ownerId: string
 ) {
+  console.log('[file-service uploadFile] category:', category, 'ownerType:', ownerType, 'ownerId:', ownerId, 'file.size:', file.size, 'file.name:', file.name, 'file.type:', file.type);
   await connectDB();
   assertOwner(category, ownerType, ownerId);
 

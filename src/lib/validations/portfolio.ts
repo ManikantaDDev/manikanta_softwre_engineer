@@ -13,7 +13,6 @@ const optionalUrlSchema = z
 const optionalKeySchema = z
   .string()
   .trim()
-  .min(1, 'File key must not be empty')
   .max(1024, 'File key is too long')
   .optional()
   .default('');
