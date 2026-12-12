@@ -16,14 +16,21 @@ const emptyForm = {
   category: 'Full-Stack',
   liveUrl: '',
   repoUrl: '',
-  imageUrl: '',
   featured: false,
   published: true,
   order: 0,
 };
 
 export function ProjectsManager() {
-  const { projects, isSaving, createProject, updateProject, deleteProject } = useAdminStore();
+  const {
+    projects,
+    isSaving,
+    createProject,
+    updateProject,
+    deleteProject,
+    uploadFile,
+    deleteFile,
+  } = useAdminStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -47,7 +54,6 @@ export function ProjectsManager() {
       category: project.category,
       liveUrl: project.liveUrl || '',
       repoUrl: project.repoUrl || '',
-      imageUrl: project.imageUrl || '',
       featured: project.featured,
       published: project.published,
       order: project.order,
@@ -72,7 +78,6 @@ export function ProjectsManager() {
       category: form.category,
       liveUrl: form.liveUrl,
       repoUrl: form.repoUrl,
-      imageUrl: form.imageUrl,
       featured: form.featured,
       published: form.published,
       order: Number(form.order) || 0,
@@ -96,6 +101,16 @@ export function ProjectsManager() {
     setShowForm(false);
     setEditingId(null);
     setForm(emptyForm);
+  }
+
+  async function handleProjectImageChange(projectId: string, e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await uploadFile(file, 'portfolio-image', 'project', projectId);
+  }
+
+  async function handleDeleteProjectImage(assetId: string) {
+    await deleteFile(assetId);
   }
 
   return (
@@ -229,18 +244,6 @@ export function ProjectsManager() {
 
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                Cover Image URL
-              </label>
-              <input
-                type="url"
-                value={form.imageUrl}
-                onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">
                 Sort Order
               </label>
               <input
@@ -318,7 +321,39 @@ export function ProjectsManager() {
               <p className="mt-1 text-xs text-muted-foreground">{project.summary}</p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              {project.imageKey ? (
+                <div className="flex items-center gap-3">
+                  <img
+                    src={project.imageUrl}
+                    alt={`${project.title} cover`}
+                    className="w-12 h-12 rounded object-cover border border-border"
+                  />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleProjectImageChange(project.id, e)}
+                    disabled={isSaving}
+                    className="block text-sm text-foreground file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-accent file:text-accent-foreground hover:file:bg-accent/90 disabled:file:bg-muted"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => project.imageKey && handleDeleteProjectImage(project.imageKey)}
+                    disabled={isSaving}
+                    className="rounded-lg border border-red-500/30 px-3 py-1 text-xs font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3 w-3" /> Delete
+                  </button>
+                </div>
+              ) : (
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => handleProjectImageChange(project.id, e)}
+                  disabled={isSaving}
+                  className="block text-sm text-foreground file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-accent file:text-accent-foreground hover:file:bg-accent/90 disabled:file:bg-muted"
+                />
+              )}
               <button
                 type="button"
                 onClick={() => startEdit(project)}

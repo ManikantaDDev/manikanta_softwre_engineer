@@ -40,6 +40,13 @@ interface AdminState {
   logout: () => Promise<void>;
   fetchAllAdminData: () => Promise<void>;
   saveProfile: (input: ProfileInput) => Promise<{ ok: boolean; fieldErrors?: Record<string, string> }>;
+  uploadFile: (
+    file: File,
+    category: string,
+    ownerType: string,
+    ownerId: string
+  ) => Promise<{ ok: boolean; fieldErrors?: Record<string, string> }>;
+  deleteFile: (assetId: string) => Promise<void>;
   createProject: (input: ProjectInput) => Promise<{ ok: boolean; fieldErrors?: Record<string, string> }>;
   updateProject: (id: string, input: Partial<ProjectInput>) => Promise<{ ok: boolean; fieldErrors?: Record<string, string> }>;
   deleteProject: (id: string) => Promise<void>;
@@ -182,6 +189,52 @@ export const useAdminStore = create<AdminState>((set, get) => ({
     }
   },
 
+  uploadFile: async (file, category, ownerType, ownerId) => {
+    set({ isSaving: true });
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('category', category);
+      formData.append('ownerType', ownerType);
+      formData.append('ownerId', ownerId);
+
+      const res = await fetch('/api/admin/files', { method: 'POST', body: formData });
+      const data = await res.json();
+      set({ isSaving: false });
+
+      if (!res.ok) {
+        get().showToast('error', data.error || 'Failed to upload file');
+        return { ok: false, fieldErrors: data.fieldErrors };
+      }
+
+      const uploaded = (data.file ?? {}) as { id?: string };
+
+      if (ownerType === 'profile' && ownerId === 'profile') {
+        const profile = get().profile;
+        if (profile) {
+          if (category === 'profile-image') {
+            set({ profile: { ...profile, avatarKey: uploaded.id ?? '' } });
+          } else if (category === 'resume') {
+            set({ profile: { ...profile, resumeKey: uploaded.id ?? '' } });
+          }
+        }
+      } else if (ownerType === 'project' && category === 'portfolio-image') {
+        set((state) => ({
+          projects: state.projects.map((p) =>
+            p.id === ownerId ? { ...p, imageKey: uploaded.id ?? '' } : p
+          ),
+        }));
+      }
+
+      get().showToast('success', 'File uploaded');
+      return { ok: true };
+    } catch {
+      set({ isSaving: false });
+      get().showToast('error', 'Network error while uploading file');
+      return { ok: false };
+    }
+  },
+
   createProject: async (input) => {
     set({ isSaving: true });
     try {
@@ -240,6 +293,17 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       get().showToast('success', 'Project deleted');
     } catch {
       get().showToast('error', 'Failed to delete project');
+    }
+  },
+
+  deleteFile: async (assetId) => {
+    try {
+      const res = await fetch(`/api/admin/files/${assetId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error();
+      await get().fetchAllAdminData();
+      get().showToast('success', 'File deleted');
+    } catch {
+      get().showToast('error', 'Failed to delete file');
     }
   },
 

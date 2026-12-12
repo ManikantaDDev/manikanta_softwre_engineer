@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { useAdminStore } from '@/store/useAdminStore';
 import { profileSchema } from '@/lib/validations/portfolio';
 import { formatZodError } from '@/lib/utils';
 
 export function ProfileManager() {
-  const { profile, isSaving, saveProfile } = useAdminStore();
+  const { profile, isSaving, saveProfile, uploadFile, deleteFile } = useAdminStore();
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [form, setForm] = useState({
@@ -17,8 +17,6 @@ export function ProfileManager() {
     email: '',
     location: '',
     availabilityStatus: 'Available for opportunities',
-    avatarUrl: '',
-    resumeUrl: '',
     github: '',
     linkedin: '',
     twitter: '',
@@ -34,8 +32,6 @@ export function ProfileManager() {
         email: profile.email || '',
         location: profile.location || '',
         availabilityStatus: profile.availabilityStatus || 'Available for opportunities',
-        avatarUrl: profile.avatarUrl || '',
-        resumeUrl: profile.resumeUrl || '',
         github: profile.socialLinks?.github || '',
         linkedin: profile.socialLinks?.linkedin || '',
         twitter: profile.socialLinks?.twitter || '',
@@ -43,6 +39,34 @@ export function ProfileManager() {
       });
     }
   }, [profile]);
+
+  async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const res = await uploadFile(file, 'profile-image', 'profile', 'profile');
+    if (!res.ok && res.fieldErrors) {
+      setErrors(res.fieldErrors);
+    }
+  }
+
+  async function handleResumeChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const res = await uploadFile(file, 'resume', 'profile', 'profile');
+    if (!res.ok && res.fieldErrors) {
+      setErrors(res.fieldErrors);
+    }
+  }
+
+  async function handleDeleteAvatar() {
+    if (!profile?.avatarKey) return;
+    await deleteFile(profile.avatarKey);
+  }
+
+  async function handleDeleteResume() {
+    if (!profile?.resumeKey) return;
+    await deleteFile(profile.resumeKey);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -55,8 +79,6 @@ export function ProfileManager() {
       email: form.email,
       location: form.location,
       availabilityStatus: form.availabilityStatus,
-      avatarUrl: form.avatarUrl,
-      resumeUrl: form.resumeUrl,
       socialLinks: {
         github: form.github,
         linkedin: form.linkedin,
@@ -156,28 +178,67 @@ export function ProfileManager() {
           {errors.bio && <p className="mt-1 text-xs text-red-400">{errors.bio}</p>}
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Avatar URL</label>
-          <input
-            type="url"
-            value={form.avatarUrl}
-            onChange={(e) => setForm({ ...form, avatarUrl: e.target.value })}
-            placeholder="https://..."
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
-          />
-          {errors.avatarUrl && <p className="mt-1 text-xs text-red-400">{errors.avatarUrl}</p>}
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Profile Image</label>
+          <div className="flex flex-col gap-2">
+            {profile?.avatarUrl && profile.avatarKey && (
+              <div className="flex items-center gap-3">
+                <img
+                  src={profile.avatarUrl}
+                  alt="Profile preview"
+                  className="w-16 h-16 rounded-full object-cover border border-border"
+                />
+                <button
+                  type="button"
+                  onClick={handleDeleteAvatar}
+                  disabled={isSaving}
+                  className="rounded-lg border border-red-500/30 px-3 py-1 text-xs font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3 w-3" /> Delete
+                </button>
+              </div>
+            )}
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarChange}
+              disabled={isSaving}
+              className="block w-full text-sm text-foreground file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-accent file:text-accent-foreground hover:file:bg-accent/90 disabled:file:bg-muted"
+            />
+          </div>
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-muted-foreground">Resume URL</label>
-          <input
-            type="url"
-            value={form.resumeUrl}
-            onChange={(e) => setForm({ ...form, resumeUrl: e.target.value })}
-            placeholder="https://..."
-            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-accent focus:outline-none"
-          />
-          {errors.resumeUrl && <p className="mt-1 text-xs text-red-400">{errors.resumeUrl}</p>}
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Resume</label>
+          <div className="flex flex-col gap-2">
+            {profile?.resumeUrl && profile.resumeKey && (
+              <div className="flex items-center gap-3">
+                <a
+                  href={profile.resumeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm text-accent underline"
+                >
+                  View resume
+                </a>
+                <button
+                  type="button"
+                  onClick={handleDeleteResume}
+                  disabled={isSaving}
+                  className="rounded-lg border border-red-500/30 px-3 py-1 text-xs font-medium text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3 w-3" /> Delete
+                </button>
+              </div>
+            )}
+            <input
+              type="file"
+              accept=".pdf"
+              onChange={handleResumeChange}
+              disabled={isSaving}
+              className="block w-full text-sm text-foreground file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-accent file:text-accent-foreground hover:file:bg-accent/90 disabled:file:bg-muted"
+            />
+          </div>
         </div>
       </div>
 
