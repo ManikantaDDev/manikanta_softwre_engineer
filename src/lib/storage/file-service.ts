@@ -1,97 +1,443 @@
 import "server-only";
 
 import {
-  PutObjectCommand,
-  GetObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
 } from "@aws-sdk/client-s3";
-
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-
-import { tigrisClient, TIGRIS_BUCKET } from "@/lib/storage/tigris";
-
+import { fileTypeFromBuffer } from "file-type";
 import { randomUUID } from "crypto";
+
+import { connectDB } from "@/lib/db";
+import {
+  FileAsset,
+  type FileAssetCategory,
+  type FileAssetOwnerType,
+} from "@/models/FileAsset";
+import { tigrisClient, TIGRIS_BUCKET } from "@/lib/storage/tigris";
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
+const SIGNED_URL_EXPIRY = 600;
 
-const ALLOWED_TYPES: Record<string, string> = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-  "image/avif": ".avif",
-  "application/pdf": ".pdf",
+const IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+] as const;
+
+const CATEGORY_ALLOWED_TYPES: Record<FileAssetCategory, readonly string[]> = {
+  resume: ["application/pdf"],
+  "profile-image": IMAGE_MIME_TYPES,
+  "portfolio-image": IMAGE_MIME_TYPES,
+  document: ["application/pdf"],
 };
 
-type UploadCategory = "images" | "resumes";
+const CATEGORY_MAX_SIZE: Record<FileAssetCategory, number> = {
+  resume: MAX_PDF_SIZE,
+  "profile-image": MAX_IMAGE_SIZE,
+  "portfolio-image": MAX_IMAGE_SIZE,
+  document: MAX_PDF_SIZE,
+};
 
-export async function uploadFile(file: File, category: UploadCategory) {
-  const extension = ALLOWED_TYPES[file.type];
+const SINGLETON_CATEGORIES = new Set<FileAssetCategory>([
+  "resume",
+  "profile-image",
+  "portfolio-image",
+]);
 
-  if (!extension) {
-    throw new Error("Unsupported file type");
+const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
+
+export class FileValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FileValidationError";
+  }
+}
+
+export class FileNotFoundError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FileNotFoundError";
+  }
+}
+
+export class FileConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FileConflictError";
+  }
+}
+
+export interface FileAssetFilters {
+  category?: FileAssetCategory;
+  ownerType?: FileAssetOwnerType;
+  ownerId?: string;
+  isCurrent?: boolean;
+}
+
+type FileAssetRecord = {
+  _id: unknown;
+  key: string;
+  originalName: string;
+  contentType: string;
+  size: number;
+  category: FileAssetCategory;
+  isCurrent: boolean;
+  ownerType: FileAssetOwnerType;
+  ownerId: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+function serializeFile(asset: FileAssetRecord) {
+  return {
+    id: String(asset._id),
+    key: asset.key,
+    originalName: asset.originalName,
+    contentType: asset.contentType,
+    size: asset.size,
+    category: asset.category,
+    isCurrent: asset.isCurrent,
+    ownerType: asset.ownerType,
+    ownerId: asset.ownerId,
+    createdAt: asset.createdAt.toISOString(),
+    updatedAt: asset.updatedAt.toISOString(),
+  };
+}
+
+async function validateFile(file: File, category: FileAssetCategory) {
+  const maxSize = CATEGORY_MAX_SIZE[category];
+
+  if (!maxSize) {
+    throw new FileValidationError("Unsupported file category");
   }
 
-  const isPdf = file.type === "application/pdf";
-
-  if (isPdf && category !== "resumes") {
-    throw new Error("PDF files are only allowed for resumes");
+  if (file.size === 0) {
+    throw new FileValidationError("File is empty");
   }
 
-  if (!isPdf && category !== "images") {
-    throw new Error("Only PDFs are allowed for resumes");
+  if (file.size > maxSize) {
+    throw new FileValidationError(
+      `File exceeds the ${Math.round(maxSize / (1024 * 1024))}MB limit`
+    );
   }
-
-  const maxSize = isPdf ? MAX_PDF_SIZE : MAX_IMAGE_SIZE;
-
-  if (file.size === 0 || file.size > maxSize) {
-    throw new Error("Invalid file size");
-  }
-
-  const key = `portfolio/${category}/${randomUUID()}${extension}`;
 
   const buffer = Buffer.from(await file.arrayBuffer());
+
+  if (buffer.length === 0) {
+    throw new FileValidationError("File is empty");
+  }
+
+  if (buffer.length > maxSize) {
+    throw new FileValidationError(
+      `File exceeds the ${Math.round(maxSize / (1024 * 1024))}MB limit`
+    );
+  }
+
+  let detectedType;
+
+  try {
+    detectedType = await fileTypeFromBuffer(buffer);
+  } catch {
+    throw new FileValidationError("Unable to detect file type");
+  }
+
+  if (!detectedType) {
+    throw new FileValidationError("Unable to detect file type");
+  }
+
+  const allowedTypes = CATEGORY_ALLOWED_TYPES[category];
+
+  if (!allowedTypes.includes(detectedType.mime)) {
+    throw new FileValidationError(
+      `File type ${detectedType.mime} is not allowed for ${category}`
+    );
+  }
+
+  return { buffer, detectedType };
+}
+
+function generateKey(category: FileAssetCategory, extension: string): string {
+  const safeExtension = extension.replace(/[^a-z0-9]/gi, "").toLowerCase();
+
+  if (!safeExtension) {
+    throw new FileValidationError("Invalid file extension");
+  }
+
+  return `portfolio/${category}/${randomUUID()}.${safeExtension}`;
+}
+
+function sanitizeOriginalName(name: string): string {
+  const baseName = name.split(/[/\\]/).pop() ?? "file";
+  const cleaned = baseName.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return (cleaned || "file").slice(0, 255);
+}
+
+function assertOwner(
+  category: FileAssetCategory,
+  ownerType: FileAssetOwnerType,
+  ownerId: string
+) {
+  if (!ownerId.trim() || ownerId.length > 100) {
+    throw new FileValidationError("Owner ID is required");
+  }
+
+  if (category === "resume" || category === "profile-image") {
+    if (ownerType !== "profile" || ownerId !== "profile") {
+      throw new FileValidationError(
+        "Resume and profile image files must belong to the profile owner"
+      );
+    }
+
+    return;
+  }
+
+  if (category === "portfolio-image") {
+    if (ownerType !== "project") {
+      throw new FileValidationError("Portfolio images must belong to a project");
+    }
+
+    if (!OBJECT_ID_PATTERN.test(ownerId)) {
+      throw new FileValidationError(
+        "Portfolio image owner ID must be a valid project ID"
+      );
+    }
+  }
+}
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === 11000
+  );
+}
+
+function isValidationError(error: unknown): boolean {
+  return error instanceof Error && error.name === "ValidationError";
+}
+
+function buildContentDisposition(fileName: string): string {
+  const fallback =
+    fileName
+      .replace(/[^\x20-\x7e]/g, "_")
+      .replace(/["\\]/g, "_")
+      .slice(0, 200) || "download";
+
+  let encoded = fallback;
+
+  try {
+    encoded = encodeURIComponent(fileName);
+  } catch {
+    encoded = fallback;
+  }
+
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}
+
+export async function uploadFile(
+  file: File,
+  category: FileAssetCategory,
+  ownerType: FileAssetOwnerType,
+  ownerId: string
+) {
+  await connectDB();
+  assertOwner(category, ownerType, ownerId);
+
+  const { buffer, detectedType } = await validateFile(file, category);
+  const key = generateKey(category, detectedType.ext);
+  const originalName = sanitizeOriginalName(file.name);
+  const shouldReplace = SINGLETON_CATEGORIES.has(category);
+
+  const existing = shouldReplace
+    ? await FileAsset.findOne({ category, ownerType, ownerId, isCurrent: true })
+    : null;
 
   await tigrisClient.send(
     new PutObjectCommand({
       Bucket: TIGRIS_BUCKET,
       Key: key,
       Body: buffer,
-      ContentType: file.type,
+      ContentType: detectedType.mime,
       ContentLength: buffer.length,
-    }),
+    })
   );
 
-  return {
-    key,
-    originalName: file.name,
-    contentType: file.type,
-    size: file.size,
-  };
+  let markedExistingNotCurrent = false;
+
+  try {
+    if (existing) {
+      existing.isCurrent = false;
+      await existing.save();
+      markedExistingNotCurrent = true;
+    }
+
+    const asset = await FileAsset.create({
+      key,
+      originalName,
+      contentType: detectedType.mime,
+      size: buffer.length,
+      category,
+      isCurrent: true,
+      ownerType,
+      ownerId,
+    });
+
+    if (existing) {
+      await tigrisClient
+        .send(
+          new DeleteObjectCommand({
+            Bucket: TIGRIS_BUCKET,
+            Key: existing.key,
+          })
+        )
+        .catch(() => undefined);
+
+      await existing.deleteOne().catch(() => undefined);
+    }
+
+    return {
+      file: serializeFile(asset),
+      replacedFileId: existing ? String(existing._id) : null,
+    };
+  } catch (error) {
+    if (existing && markedExistingNotCurrent) {
+      await FileAsset.updateOne(
+        { _id: existing._id },
+        { $set: { isCurrent: true } }
+      ).catch(() => undefined);
+    }
+
+    await tigrisClient
+      .send(
+        new DeleteObjectCommand({
+          Bucket: TIGRIS_BUCKET,
+          Key: key,
+        })
+      )
+      .catch(() => undefined);
+
+    if (isDuplicateKeyError(error)) {
+      throw new FileConflictError(
+        "A current file already exists for this owner and category"
+      );
+    }
+
+    if (isValidationError(error)) {
+      throw new FileValidationError(
+        error instanceof Error ? error.message : "File metadata is invalid"
+      );
+    }
+
+    throw error;
+  }
 }
 
-export async function getFileUrl(key: string) {
+export async function getFileAssetById(id: string) {
+  if (!OBJECT_ID_PATTERN.test(id)) {
+    throw new FileNotFoundError("File not found");
+  }
+
+  await connectDB();
+
+  const asset = await FileAsset.findById(id);
+
+  if (!asset) {
+    throw new FileNotFoundError("File not found");
+  }
+
+  return serializeFile(asset);
+}
+
+export async function listFiles(filters: FileAssetFilters = {}) {
+  await connectDB();
+
+  const query: Record<string, unknown> = {};
+
+  if (filters.category) query.category = filters.category;
+  if (filters.ownerType) query.ownerType = filters.ownerType;
+  if (filters.ownerId) query.ownerId = filters.ownerId;
+  if (typeof filters.isCurrent === "boolean") {
+    query.isCurrent = filters.isCurrent;
+  }
+
+  const assets = await FileAsset.find(query).sort({ createdAt: -1 });
+
+  return Promise.all(
+    assets.map(async (asset) => ({
+      ...serializeFile(asset),
+      url: await getFileUrl(asset.key),
+    }))
+  );
+}
+
+export async function getFileUrl(
+  key: string,
+  options: { download?: boolean; fileName?: string } = {}
+) {
+  if (!key.startsWith("portfolio/") || key.includes("..")) {
+    throw new FileValidationError("Invalid file key");
+  }
+
   const command = new GetObjectCommand({
     Bucket: TIGRIS_BUCKET,
     Key: key,
+    ResponseContentDisposition: options.download
+      ? buildContentDisposition(
+          options.fileName ?? key.split("/").pop() ?? "download"
+        )
+      : undefined,
   });
 
   return getSignedUrl(tigrisClient, command, {
-    expiresIn: 300,
+    expiresIn: SIGNED_URL_EXPIRY,
   });
 }
 
-export async function deleteFile(key: string) {
+export async function deleteFile(
+  key: string,
+  options: { ownerType?: FileAssetOwnerType; ownerId?: string } = {}
+) {
   if (!key.startsWith("portfolio/") || key.includes("..")) {
-    throw new Error("Invalid file key");
+    throw new FileValidationError("Invalid file key");
+  }
+
+  await connectDB();
+
+  const file = await FileAsset.findOne({ key });
+
+  if (!file) {
+    throw new FileNotFoundError("File not found");
+  }
+
+  if (options.ownerType && file.ownerType !== options.ownerType) {
+    throw new FileValidationError(
+      "File does not belong to the specified owner"
+    );
+  }
+
+  if (options.ownerId && file.ownerId !== options.ownerId) {
+    throw new FileValidationError(
+      "File does not belong to the specified owner"
+    );
   }
 
   await tigrisClient.send(
     new DeleteObjectCommand({
       Bucket: TIGRIS_BUCKET,
       Key: key,
-    }),
+    })
   );
 
-  return { success: true };
+  await file.deleteOne();
+
+  return {
+    success: true,
+    id: String(file._id),
+    key: file.key,
+  };
 }

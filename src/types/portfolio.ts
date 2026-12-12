@@ -1,8 +1,25 @@
+import type { FileAssetCategory, FileAssetOwnerType } from '@/models/FileAsset';
+
 export interface SocialLinks {
   github?: string;
   linkedin?: string;
   twitter?: string;
   website?: string;
+}
+
+export interface FileAssetDTO {
+  id: string;
+  key: string;
+  originalName: string;
+  contentType: string;
+  size: number;
+  category: FileAssetCategory;
+  isCurrent: boolean;
+  ownerType: FileAssetOwnerType;
+  ownerId: string;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ProfileDTO {
