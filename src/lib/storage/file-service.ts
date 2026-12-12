@@ -353,6 +353,22 @@ export async function getFileAssetById(id: string) {
   return serializeFile(asset);
 }
 
+export async function getFileAssetByKey(key: string) {
+  if (!key.startsWith("portfolio/") || key.includes("..")) {
+    throw new FileValidationError("Invalid file key");
+  }
+
+  await connectDB();
+
+  const asset = await FileAsset.findOne({ key });
+
+  if (!asset) {
+    throw new FileNotFoundError("File not found");
+  }
+
+  return serializeFile(asset);
+}
+
 export async function listFiles(filters: FileAssetFilters = {}) {
   await connectDB();
 

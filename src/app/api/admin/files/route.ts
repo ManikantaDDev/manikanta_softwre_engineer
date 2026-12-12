@@ -5,13 +5,11 @@ import {
   FileConflictError,
   FileNotFoundError,
   FileValidationError,
-  deleteFile,
   getFileUrl,
   listFiles,
   uploadFile,
 } from "@/lib/storage/file-service";
 import {
-  fileDeleteQuerySchema,
   fileListQuerySchema,
   fileUploadFieldsSchema,
 } from "@/lib/validations/files";
@@ -166,33 +164,4 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE(request: NextRequest) {
-  const authError = await requireAdmin();
-  if (authError) return authError;
 
-  if (!isDatabaseConfigured()) {
-    return databaseUnavailable();
-  }
-
-  const parsed = fileDeleteQuerySchema.safeParse(
-    Object.fromEntries(request.nextUrl.searchParams)
-  );
-
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Validation failed", fieldErrors: formatZodError(parsed.error) },
-      { status: 400 }
-    );
-  }
-
-  try {
-    const result = await deleteFile(parsed.data.key, {
-      ownerType: parsed.data.ownerType,
-      ownerId: parsed.data.ownerId,
-    });
-
-    return NextResponse.json({ deleted: true, ...result });
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
