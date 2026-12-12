@@ -10,7 +10,8 @@ const ProjectSchema = new Schema(
     category: { type: String, required: true, trim: true, index: true },
     liveUrl: { type: String, default: '', trim: true },
     repoUrl: { type: String, default: '', trim: true },
-    imageUrl: { type: String, default: '', trim: true },
+    imageUrl: { type: String, default: '', trim: true }, // deprecated: use imageKey
+    imageKey: { type: String, default: '', trim: true },
     featured: { type: Boolean, default: false, index: true },
     published: { type: Boolean, default: true, index: true },
     order: { type: Number, default: 0 },

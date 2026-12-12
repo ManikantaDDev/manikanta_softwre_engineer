@@ -5,6 +5,7 @@ import { requireAdmin } from '@/lib/auth';
 import { projectUpdateSchema } from '@/lib/validations/portfolio';
 import { formatZodError, slugify } from '@/lib/utils';
 import { Project } from '@/models/Project';
+import { assertCurrentFileAsset, resolveFileUrl } from '@/lib/storage/file-service';
 
 export async function GET(
   _request: NextRequest,
@@ -21,7 +22,14 @@ export async function GET(
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ project: serializeDoc(doc) });
+    const project = serializeDoc(doc);
+    project.imageUrl = await resolveFileUrl(
+      project.imageKey as string | undefined,
+      project.imageUrl as string | undefined,
+      'portfolio-image'
+    );
+
+    return NextResponse.json({ project });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to fetch project' },
@@ -53,7 +61,14 @@ export async function PATCH(
     }
 
     await connectDB();
+
+    if (parsed.data.imageKey) {
+      await assertCurrentFileAsset(parsed.data.imageKey, 'portfolio-image');
+    }
+
     const updateData = { ...parsed.data };
+    delete updateData.imageUrl;
+
     if (updateData.slug) {
       updateData.slug = slugify(updateData.slug);
     }
@@ -66,7 +81,14 @@ export async function PATCH(
       return NextResponse.json({ error: 'Project not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ project: serializeDoc(updated) });
+    const project = serializeDoc(updated);
+    project.imageUrl = await resolveFileUrl(
+      project.imageKey as string | undefined,
+      project.imageUrl as string | undefined,
+      'portfolio-image'
+    );
+
+    return NextResponse.json({ project });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to update project' },

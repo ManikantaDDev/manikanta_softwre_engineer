@@ -32,6 +32,8 @@ export interface ProfileDTO {
   availabilityStatus: string;
   avatarUrl?: string;
   resumeUrl?: string;
+  avatarKey?: string;
+  resumeKey?: string;
   socialLinks: SocialLinks;
   updatedAt?: string;
 }
@@ -47,6 +49,7 @@ export interface ProjectDTO {
   liveUrl?: string;
   repoUrl?: string;
   imageUrl?: string;
+  imageKey?: string;
   featured: boolean;
   published: boolean;
   order: number;

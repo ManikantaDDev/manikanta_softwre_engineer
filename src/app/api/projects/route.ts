@@ -4,6 +4,7 @@ import { getAdminSession, requireAdmin } from '@/lib/auth';
 import { projectSchema } from '@/lib/validations/portfolio';
 import { formatZodError, slugify } from '@/lib/utils';
 import { Project } from '@/models/Project';
+import { assertCurrentFileAsset, resolveFileUrl } from '@/lib/storage/file-service';
 
 export async function GET(request: NextRequest) {
   if (!isDatabaseConfigured()) {
@@ -34,8 +35,20 @@ export async function GET(request: NextRequest) {
       .sort({ featured: -1, order: 1, createdAt: -1 })
       .lean<Record<string, unknown>[]>();
 
+    const projects = await Promise.all(
+      docs.map(async (doc) => {
+        const project = serializeDoc(doc);
+        project.imageUrl = await resolveFileUrl(
+          project.imageKey as string | undefined,
+          project.imageUrl as string | undefined,
+          'portfolio-image'
+        );
+        return project;
+      })
+    );
+
     return NextResponse.json({
-      projects: docs.map((doc) => serializeDoc(doc)),
+      projects,
     });
   } catch (error) {
     return NextResponse.json(
@@ -62,6 +75,10 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
 
+    if (parsed.data.imageKey) {
+      await assertCurrentFileAsset(parsed.data.imageKey, 'portfolio-image');
+    }
+
     const baseSlug = parsed.data.slug ? slugify(parsed.data.slug) : slugify(parsed.data.title);
     let uniqueSlug = baseSlug || `project-${Date.now()}`;
     const existingSlug = await Project.findOne({ slug: uniqueSlug }).lean();
@@ -69,15 +86,22 @@ export async function POST(request: NextRequest) {
       uniqueSlug = `${uniqueSlug}-${Date.now().toString().slice(-4)}`;
     }
 
+    const updateData = { ...parsed.data } as Record<string, unknown>;
+    delete updateData.imageUrl;
+
     const created = await Project.create({
-      ...parsed.data,
+      ...updateData,
       slug: uniqueSlug,
     });
 
-    return NextResponse.json(
-      { project: serializeDoc(created.toObject() as Record<string, unknown>) },
-      { status: 201 }
+    const project = serializeDoc(created.toObject() as Record<string, unknown>);
+    project.imageUrl = await resolveFileUrl(
+      project.imageKey as string | undefined,
+      project.imageUrl as string | undefined,
+      'portfolio-image'
     );
+
+    return NextResponse.json({ project }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to create project' },

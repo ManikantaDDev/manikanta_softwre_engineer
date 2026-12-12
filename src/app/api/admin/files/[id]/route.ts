@@ -40,17 +40,17 @@ async function clearOwnerReference(
   await connectDB();
 
   if (category === "resume" && ownerType === "profile" && ownerId === "profile") {
-    await Profile.findOneAndUpdate({}, { $set: { resumeUrl: "" } });
+    await Profile.findOneAndUpdate({}, { $set: { resumeKey: "" } });
     return;
   }
 
   if (category === "profile-image" && ownerType === "profile" && ownerId === "profile") {
-    await Profile.findOneAndUpdate({}, { $set: { avatarUrl: "" } });
+    await Profile.findOneAndUpdate({}, { $set: { avatarKey: "" } });
     return;
   }
 
   if (category === "portfolio-image" && ownerType === "project") {
-    await Project.findByIdAndUpdate(ownerId, { $set: { imageUrl: "" } });
+    await Project.findByIdAndUpdate(ownerId, { $set: { imageKey: "" } });
   }
 }
 

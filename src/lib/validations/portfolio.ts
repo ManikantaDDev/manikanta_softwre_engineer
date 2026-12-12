@@ -10,6 +10,14 @@ const optionalUrlSchema = z
   .optional()
   .default('');
 
+const optionalKeySchema = z
+  .string()
+  .trim()
+  .min(1, 'File key must not be empty')
+  .max(1024, 'File key is too long')
+  .optional()
+  .default('');
+
 export const profileSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
   headline: z.string().trim().min(4, 'Headline must be at least 4 characters').max(160),
@@ -24,6 +32,8 @@ export const profileSchema = z.object({
     .default('Available for opportunities'),
   avatarUrl: optionalUrlSchema,
   resumeUrl: optionalUrlSchema,
+  avatarKey: optionalKeySchema,
+  resumeKey: optionalKeySchema,
   socialLinks: z
     .object({
       github: optionalUrlSchema,
@@ -53,6 +63,7 @@ export const projectSchema = z.object({
   liveUrl: optionalUrlSchema,
   repoUrl: optionalUrlSchema,
   imageUrl: optionalUrlSchema,
+  imageKey: optionalKeySchema,
   featured: z.boolean().default(false),
   published: z.boolean().default(true),
   order: z.coerce.number().int().min(0).max(999).default(0),

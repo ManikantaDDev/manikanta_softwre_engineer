@@ -414,6 +414,61 @@ export async function getFileUrl(
   });
 }
 
+export async function assertCurrentFileAsset(
+  key: string,
+  expectedCategory?: FileAssetCategory
+) {
+  if (!key.startsWith("portfolio/") || key.includes("..")) {
+    throw new FileValidationError("Invalid file key");
+  }
+
+  await connectDB();
+
+  const asset = await FileAsset.findOne({ key });
+
+  if (!asset) {
+    throw new FileNotFoundError("File not found");
+  }
+
+  if (!asset.isCurrent) {
+    throw new FileNotFoundError("File is not current");
+  }
+
+  if (expectedCategory && asset.category !== expectedCategory) {
+    throw new FileValidationError("File category does not match");
+  }
+
+  return serializeFile(asset);
+}
+
+export async function resolveFileUrl(
+  key?: string,
+  fallbackUrl?: string,
+  expectedCategory?: FileAssetCategory
+) {
+  if (!key) {
+    return fallbackUrl ?? "";
+  }
+
+  await connectDB();
+
+  const asset = await FileAsset.findOne({ key, isCurrent: true });
+
+  if (!asset) {
+    return fallbackUrl ?? "";
+  }
+
+  if (expectedCategory && asset.category !== expectedCategory) {
+    return fallbackUrl ?? "";
+  }
+
+  try {
+    return await getFileUrl(asset.key);
+  } catch {
+    return fallbackUrl ?? "";
+  }
+}
+
 export async function deleteFile(
   key: string,
   options: { ownerType?: FileAssetOwnerType; ownerId?: string } = {}

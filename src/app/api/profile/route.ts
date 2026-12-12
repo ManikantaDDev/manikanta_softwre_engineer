@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/auth';
 import { profileSchema } from '@/lib/validations/portfolio';
 import { formatZodError } from '@/lib/utils';
 import { Profile } from '@/models/Profile';
+import { assertCurrentFileAsset, resolveFileUrl } from '@/lib/storage/file-service';
 
 export async function GET() {
   if (!isDatabaseConfigured()) {
@@ -13,8 +14,23 @@ export async function GET() {
   try {
     await connectDB();
     const doc = await Profile.findOne().lean<Record<string, unknown>>();
+    const profile = doc ? serializeDoc(doc) : null;
+
+    if (profile) {
+      profile.avatarUrl = await resolveFileUrl(
+        profile.avatarKey as string | undefined,
+        profile.avatarUrl as string | undefined,
+        'profile-image'
+      );
+      profile.resumeUrl = await resolveFileUrl(
+        profile.resumeKey as string | undefined,
+        profile.resumeUrl as string | undefined,
+        'resume'
+      );
+    }
+
     return NextResponse.json({
-      profile: doc ? serializeDoc(doc) : null,
+      profile,
       dbConfigured: true,
     });
   } catch (error) {
@@ -41,14 +57,39 @@ export async function PUT(request: NextRequest) {
     }
 
     await connectDB();
+
+    if (parsed.data.avatarKey) {
+      await assertCurrentFileAsset(parsed.data.avatarKey, 'profile-image');
+    }
+
+    if (parsed.data.resumeKey) {
+      await assertCurrentFileAsset(parsed.data.resumeKey, 'resume');
+    }
+
     const existing = await Profile.findOne();
 
+    const updateData = { ...parsed.data } as Record<string, unknown>;
+    delete updateData.avatarUrl;
+    delete updateData.resumeUrl;
+
     const updated = existing
-      ? await Profile.findByIdAndUpdate(existing._id, parsed.data, { new: true }).lean<Record<string, unknown>>()
-      : (await Profile.create(parsed.data)).toObject();
+      ? await Profile.findByIdAndUpdate(existing._id, { $set: updateData }, { new: true }).lean<Record<string, unknown>>()
+      : (await Profile.create(updateData)).toObject();
+
+    const profile = serializeDoc(updated as Record<string, unknown>);
+    profile.avatarUrl = await resolveFileUrl(
+      profile.avatarKey as string | undefined,
+      profile.avatarUrl as string | undefined,
+      'profile-image'
+    );
+    profile.resumeUrl = await resolveFileUrl(
+      profile.resumeKey as string | undefined,
+      profile.resumeUrl as string | undefined,
+      'resume'
+    );
 
     return NextResponse.json({
-      profile: serializeDoc(updated as Record<string, unknown>),
+      profile,
     });
   } catch (error) {
     return NextResponse.json(
